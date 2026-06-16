@@ -1,62 +1,246 @@
 import streamlit as st
-from datetime import datetime
+import time
 
-st.title("第7回 Streamlit 状態管理演習 - 解答例")
-st.caption("st.session_state を使って今日の気分を記録しましょう。")
+# --- ページ設定 ---
+st.set_page_config(
+    page_title="性格タイプ診断",
+    page_icon="✨",
+    layout="centered"
+)
 
-st.markdown("---")
-st.subheader("演習: 今日の気分記録アプリ")
-st.write("**課題**: ボタンで気分を選択し、`st.session_state` で履歴を保持するアプリを作成する。")
+# --- カード表示用の関数 ---
+def result_card(title, text, color="#4CAF50"):
+    st.markdown(
+        f"""
+        <div style="
+            padding: 16px 18px;
+            border-radius: 14px;
+            background-color: #FAFAFA;
+            border-left: 6px solid {color};
+            margin-bottom: 14px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        ">
+            <h3 style="
+                margin-top: 0;
+                margin-bottom: 8px;
+                font-size: 20px;
+            ">{title}</h3>
+            <p style="
+                font-size: 16px;
+                line-height: 1.7;
+                margin-bottom: 0;
+            ">{text}</p>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
 
-# session_stateでリストを初期化
-if 'mood_history' not in st.session_state:
-    st.session_state.mood_history = []
+# --- タイプ情報 ---
+type_data = {
+    "じっくり思考さん": {
+        "feature": "落ち着いて物事を観察し、情報を整理してから判断するタイプです。すぐに答えを出すよりも、全体を見てから動くことを大切にします。",
+        "strength": "複雑なことを分かりやすく整理し、冷静に考えられるところです。周りが迷っているときにも、状況を客観的に見て判断できます。",
+        "match": "ぐんぐん行動さん",
+        "match_reason": "行動力のある相手と組むことで、考えたことを実行に移しやすくなります。慎重さと行動力が合わさることで、バランスよく前に進めます。",
+        "color": "#6D9EEB"
+    },
+    "こつこつ努力さん": {
+        "feature": "小さな努力を積み重ねながら、着実に前へ進むタイプです。派手さよりも、安定して続けることを大切にします。",
+        "strength": "一度決めたことを続ける力があります。大きな目標でも、小さく分けて少しずつ進められるところが強みです。",
+        "match": "ぴかっと発想さん",
+        "match_reason": "新しい発想を持つ相手と組むことで、いつもの努力に変化や広がりが生まれます。継続力とひらめきが組み合わさると、アイデアを形にしやすくなります。",
+        "color": "#6AA84F"
+    },
+    "ぴかっと発想さん": {
+        "feature": "新しい視点や面白いアイデアを見つけるのが得意なタイプです。何気ないことから発想を広げる力があります。",
+        "strength": "人とは違う角度から考えられるところです。企画、改善案、新しいアイデアを出す場面で力を発揮します。",
+        "match": "こつこつ努力さん",
+        "match_reason": "継続力のある相手と組むことで、思いついたアイデアを形にしやすくなります。ひらめきと積み上げる力が合わさることで、実現力が高まります。",
+        "color": "#F4B400"
+    },
+    "ぽかぽか支援さん": {
+        "feature": "周りの空気を見ながら、人が安心できる雰囲気を作るタイプです。人との関わりの中で力を発揮します。",
+        "strength": "相手の状況に気づき、自然に支えられるところです。チームやグループの中で、安心感や協力しやすい空気を作れます。",
+        "match": "じっくり思考さん",
+        "match_reason": "冷静に整理してくれる相手と組むことで、支える方向性が明確になります。やさしさと客観性が合わさり、落ち着いた関係を作りやすくなります。",
+        "color": "#8E7CC3"
+    },
+    "ぐんぐん行動さん": {
+        "feature": "考えすぎる前に、まず動いて流れを作るタイプです。新しいことにも前向きに挑戦しやすいです。",
+        "strength": "行動に移すスピードがあるところです。周りが迷っている場面でも、最初の一歩を踏み出して流れを作れます。",
+        "match": "ぽかぽか支援さん",
+        "match_reason": "落ち着いて支えてくれる相手と組むことで、勢いを保ちながら安定して進めます。行動力と安心感が合わさることで、前向きに挑戦しやすくなります。",
+        "color": "#E06666"
+    }
+}
 
-st.write("今の気分を選んでください：")
+# --- タイトル ---
+st.title("✨ 性格タイプ診断")
+st.write("いくつかの質問に答えると、あなたに近いキャラクタータイプを診断します。")
 
-# 気分ボタンを横に並べて表示
-col1, col2, col3, col4 = st.columns(4)
+st.write("---")
 
-with col1:
-    if st.button("😊 嬉しい"):
-        st.session_state.mood_history.append("😊 嬉しい")
+# --- 入力セクション ---
+st.header("質問に答えてください")
 
-with col2:
-    if st.button("😢 悲しい"):
-        st.session_state.mood_history.append("😢 悲しい")
+q1 = st.radio(
+    "Q1. 何かを始めるとき、あなたに近いのは？",
+    [
+        "まず情報を集めて考える",
+        "毎日少しずつ進める",
+        "面白いアイデアから考える",
+        "周りの人と相談しながら進める",
+        "とりあえずやってみる"
+    ]
+)
 
-with col3:
-    if st.button("😴 眠い"):
-        st.session_state.mood_history.append("😴 眠い")
+q2 = st.radio(
+    "Q2. 得意だと思うことは？",
+    [
+        "物事を整理して考えること",
+        "地道に続けること",
+        "新しい発想を出すこと",
+        "人を支えること",
+        "すぐに行動すること"
+    ]
+)
 
-with col4:
-    if st.button("🍕 お腹すいた"):
-        st.session_state.mood_history.append("🍕 お腹すいた")
+q3 = st.radio(
+    "Q3. グループで活動するときの立ち位置は？",
+    [
+        "全体を分析して方向性を考える",
+        "決まったことを着実に進める",
+        "新しい案を出す",
+        "みんなが動きやすいように支える",
+        "先頭に立って動く"
+    ]
+)
 
-# 気分履歴を表示
-if st.session_state.mood_history:
-    st.markdown("---")
-    st.subheader("気分の履歴")
-    for i, mood in enumerate(reversed(st.session_state.mood_history)):
-        st.write(f"{len(st.session_state.mood_history) - i}. {mood}")
-    
-    # 発展: 各気分の回数をカウント
-    st.markdown("---")
-    st.subheader("気分の統計")
-    mood_count = {}
-    for mood in st.session_state.mood_history:
-        mood_count[mood] = mood_count.get(mood, 0) + 1
-    
-    for mood, count in mood_count.items():
-        st.write(f"{mood}: {count}回")
-    
-    # リセットボタン
-    if st.button("履歴をリセット"):
-        st.session_state.mood_history = []
-        st.rerun()
+q4 = st.radio(
+    "Q4. 苦手になりやすいことは？",
+    [
+        "考えすぎて動き出しが遅くなる",
+        "予定が崩れると焦る",
+        "細かい作業が続くと飽きる",
+        "自分の意見を強く出すこと",
+        "深く考える前に動いてしまうこと"
+    ]
+)
 
-else:
-    st.info("気分ボタンを押して記録を始めましょう！")
+q5 = st.radio(
+    "Q5. 褒められると嬉しい言葉は？",
+    [
+        "説明が分かりやすいね",
+        "本当に継続力があるね",
+        "発想が面白いね",
+        "一緒にいると安心するね",
+        "行動力があるね"
+    ]
+)
 
-st.markdown("---")
-st.success("✅ session_stateを使って状態を保持する気分記録アプリの解答例です。") 
+# --- 診断ボタン ---
+if st.button("診断する"):
+    # --- アニメーション ---
+    progress_text = "あなたのタイプを診断中です..."
+    bar = st.progress(0, text=progress_text)
+
+    for percent in range(100):
+        time.sleep(0.01)
+        bar.progress(percent + 1, text=progress_text)
+
+    bar.empty()
+
+    # --- スコア初期化 ---
+    scores = {
+        "じっくり思考さん": 0,
+        "こつこつ努力さん": 0,
+        "ぴかっと発想さん": 0,
+        "ぽかぽか支援さん": 0,
+        "ぐんぐん行動さん": 0
+    }
+
+    # --- 質問ごとのスコア加算 ---
+    answers = [q1, q2, q3, q4, q5]
+
+    score_map = {
+        "まず情報を集めて考える": "じっくり思考さん",
+        "毎日少しずつ進める": "こつこつ努力さん",
+        "面白いアイデアから考える": "ぴかっと発想さん",
+        "周りの人と相談しながら進める": "ぽかぽか支援さん",
+        "とりあえずやってみる": "ぐんぐん行動さん",
+
+        "物事を整理して考えること": "じっくり思考さん",
+        "地道に続けること": "こつこつ努力さん",
+        "新しい発想を出すこと": "ぴかっと発想さん",
+        "人を支えること": "ぽかぽか支援さん",
+        "すぐに行動すること": "ぐんぐん行動さん",
+
+        "全体を分析して方向性を考える": "じっくり思考さん",
+        "決まったことを着実に進める": "こつこつ努力さん",
+        "新しい案を出す": "ぴかっと発想さん",
+        "みんなが動きやすいように支える": "ぽかぽか支援さん",
+        "先頭に立って動く": "ぐんぐん行動さん",
+
+        "考えすぎて動き出しが遅くなる": "じっくり思考さん",
+        "予定が崩れると焦る": "こつこつ努力さん",
+        "細かい作業が続くと飽きる": "ぴかっと発想さん",
+        "自分の意見を強く出すこと": "ぽかぽか支援さん",
+        "深く考える前に動いてしまうこと": "ぐんぐん行動さん",
+
+        "説明が分かりやすいね": "じっくり思考さん",
+        "本当に継続力があるね": "こつこつ努力さん",
+        "発想が面白いね": "ぴかっと発想さん",
+        "一緒にいると安心するね": "ぽかぽか支援さん",
+        "行動力があるね": "ぐんぐん行動さん"
+    }
+
+    for answer in answers:
+        scores[score_map[answer]] += 1
+
+    # --- 一番点数が高いタイプを取得 ---
+    result_type = max(scores, key=scores.get)
+    data = type_data[result_type]
+    color = data["color"]
+
+    # --- 結果表示 ---
+    st.write("---")
+    st.header("診断結果")
+
+    st.markdown(
+        f"""
+        <div style="
+            text-align: center;
+            padding: 26px;
+            border-radius: 20px;
+            background-color: #FFFDF7;
+            border: 2px solid {color};
+            margin-bottom: 22px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.08);
+        ">
+            <p style="
+                font-size: 18px;
+                margin-bottom: 8px;
+                color: #555;
+            ">あなたの性格タイプは</p>
+            <h1 style="
+                margin: 0;
+                font-size: 40px;
+                color: {color};
+            ">{result_type}</h1>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+    result_card("✨ 性格タイプ", result_type, color)
+    result_card("📖 タイプの特徴", data["feature"], "#6D9EEB")
+    result_card("💪 強み", data["strength"], "#6AA84F")
+    result_card("🤝 相性のいいタイプ", data["match"], "#F4B400")
+    result_card("💬 相性の理由", data["match_reason"], "#8E7CC3")
+
+    # --- スコア表示 ---
+    with st.expander("タイプ別スコアを見る"):
+        st.write(scores)
+
+st.write("---")
+st.caption("これはStreamlit練習用のシンプルな性格タイプ診断アプリです。")
